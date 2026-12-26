@@ -1,0 +1,121 @@
+name: Daily Rate Data Update
+
+on:
+  schedule:
+    # Runs every day at 06:30 UTC (≈ 12:00 noon IST)
+    - cron: '30 6 * * *'
+  workflow_dispatch:  # Allows manual run from the Actions tab
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Update RATE_DATA
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          python << 'EOF'
+          import os, re, json, requests
+          from datetime import datetime, timezone
+
+          # ---------- CONFIG ----------
+          FRED_KEY = os.environ.get("FRED_API_KEY", "")
+          HTML_FILE = "index.html"
+
+          # ---------- HELPERS ----------
+          def fred(series_id):
+              if not FRED_KEY:
+                  return None
+              url = f"https://api.stlouisfed.org/fred/series/observations"
+              params = {
+                  "series_id": series_id,
+                  "api_key": FRED_KEY,
+                  "file_type": "json",
+                  "sort_order": "desc",
+                  "limit": 1
+              }
+              try:
+                  r = requests.get(url, params=params, timeout=15)
+                  r.raise_for_status()
+                  obs = r.json().get("observations", [])
+                  if obs and obs[0]["value"] != ".":
+                      return obs[0]["value"]
+              except Exception as e:
+                  print("FRED error:", e)
+              return None
+
+          # ---------- FETCH REAL DATA ----------
+          # Effective Federal Funds Rate
+          effr = fred("DFF") or fred("EFFR")
+          # Federal Funds Target Range (upper)
+          target_upper = fred("DFEDTARU")
+          # Federal Funds Target Range (lower)
+          target_lower = fred("DFEDTARL")
+
+          today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+          print("Fetched EFFR:", effr)
+          print("Target range:", target_lower, "–", target_upper)
+
+          # ---------- READ HTML ----------
+          with open(HTML_FILE, "r", encoding="utf-8") as f:
+              html = f.read()
+
+          # Update the asOf date
+          html = re.sub(
+              r'asOf:\s*"[^"]+"',
+              f'asOf: "{today}"',
+              html,
+              count=1
+          )
+
+          # Update EFFR display if we got a value
+          if effr:
+              html = re.sub(
+                  r'effr:\s*"[^"]+"',
+                  f'effr: "{float(effr):.2f}%"',
+                  html,
+                  count=1
+              )
+
+          # Update target range if available
+          if target_lower and target_upper:
+              tgt = f"{float(target_lower):.2f}–{float(target_upper):.2f}%"
+              html = re.sub(
+                  r'target:\s*"[^"]+"',
+                  f'target: "{tgt}"',
+                  html,
+                  count=1
+              )
+
+          # Note: Exact CME FedWatch probabilities still need the full
+          # 30-Day Fed Funds futures curve + day-weighting calculation.
+          # Official CME API is paid. Free approximation can be added later.
+
+          with open(HTML_FILE, "w", encoding="utf-8") as f:
+              f.write(html)
+
+          print("RATE_DATA updated successfully for", today)
+          EOF
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git diff --staged --quiet || git commit -m "Daily data update $(date -u +%Y-%m-%d)"
+          git push
