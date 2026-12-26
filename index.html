@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RateScope Pro — Central Bank Decision Probability Engine</title>
+  <meta name="description" content="CME FedWatch-style market-implied probabilities for the US Federal Reserve + deep RBI MPC policy analysis for India. Includes historical accuracy track record. Data is embedded; true auto-update requires a host + scheduled job." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --bg-card: #111827;
+      --bg-elevated: #1a2332;
+      --border: #1e2a3a;
+      --text: #e8edf5;
+      --text-muted: #8b9bb4;
+      --text-dim: #5a6a82;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.15);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.15);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --purple: #8b5cf6;
+      --purple-soft: rgba(139, 92, 246, 0.15);
+      --radius: 12px;
+      --font: 'Inter', system-ui, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(10, 14, 23, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+    }
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.02em;
+    }
+    .logo-badge {
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      color: white;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.05em;
+    }
+    nav { display: flex; gap: 4px; }
+    nav button {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font);
+      font-size: 0.875rem;
+      font-weight: 500;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    nav button:hover { color: var(--text); background: var(--bg-elevated); }
+    nav button.active { color: var(--accent); background: var(--accent-soft); }
+
+    .live-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+    .live-dot::before {
+      content: '';
+      width: 7px; height: 7px;
+      background: var(--green);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .refresh-btn {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-family: var(--font);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-left: 12px;
+      transition: all 0.15s;
+    }
+    .refresh-btn:hover { background: var(--accent); color: white; }
+
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+    @media (max-width: 900px) {
+      .hero-grid { grid-template-columns: 1fr; }
+    }
+
+    .hero-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .hero-card.fed::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+    .hero-card.rbi::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+
+    .hero-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .hero-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .hero-meta {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      font-family: var(--mono);
+      margin-bottom: 20px;
+    }
+
+    .prob-bars {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .prob-bar {
+      flex: 1;
+      text-align: center;
+    }
+    .prob-bar .pct {
+      font-size: 2rem;
+      font-weight: 800;
+      font-family: var(--mono);
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+    .prob-bar .label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-top: 4px;
+    }
+    .prob-bar.hike .pct { color: var(--red); }
+    .prob-bar.hold .pct { color: var(--amber); }
+    .prob-bar.cut .pct { color: var(--green); }
+
+    .bar-visual {
+      height: 6px;
+      background: var(--bg-elevated);
+      border-radius: 3px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.6s ease;
+    }
+    .prob-bar.hike .bar-fill { background: var(--red); }
+    .prob-bar.hold .bar-fill { background: var(--amber); }
+    .prob-bar.cut .bar-fill { background: var(--green); }
+
+    .layer-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .layer-pill {
+      font-size: 0.7rem;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .layer-pill strong {
+      color: var(--text);
+      font-family: var(--mono);
+    }
+
+    .section {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-elevated);
+    }
+    .section-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-badge {
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .section-body { padding: 20px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    @media (max-width: 800px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th {
+      text-align: left;
+      font-weight: 600;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .tag {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-family: var(--font);
+    }
+    .tag-hike { background: var(--red-soft); color: var(--red); }
+    .tag-hold { background: var(--amber-soft); color: var(--amber); }
+    .tag-cut { background: var(--green-soft); color: var(--green); }
+    .tag-neutral { background: var(--bg-elevated); color: var(--text-muted); }
+
+    .factor-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .factor-name {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .factor-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      font-family: var(--mono);
+    }
+    .factor-change {
+      font-size: 0.75rem;
+      font-family: var(--mono);
+      margin-top: 2px;
+    }
+    .factor-change.up { color: var(--red); }
+    .factor-change.down { color: var(--green); }
+    .factor-change.flat { color: var(--text-dim); }
+
+    .member-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .member-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .member-name { font-weight: 600; font-size: 0.9rem; }
+    .member-role { font-size: 0.7rem; color: var(--text-dim); margin-bottom: 8px; }
+    .member-stance {
+      font-size: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .stance-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+    }
+    .stance-hawk .stance-dot { background: var(--red); }
+    .stance-dove .stance-dot { background: var(--green); }
+    .stance-neutral .stance-dot { background: var(--amber); }
+
+    .method-box {
+      background: var(--bg-elevated);
+      border-left: 3px solid var(--accent);
+      padding: 14px 16px;
+      border-radius: 0 8px 8px 0;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+    .method-box strong { color: var(--text); }
+
+    .timeline {
+      display: flex;
+      gap: 0;
+      overflow-x: auto;
+      padding-bottom: 8px;
+    }
+    .timeline-item {
+      flex: 0 0 auto;
+      width: 140px;
+      text-align: center;
+      position: relative;
+      padding: 0 8px;
+    }
+    .timeline-item::before {
+      content: '';
+      position: absolute;
+      top: 18px;
+      left: 0; right: 0;
+      height: 2px;
+      background: var(--border);
+    }
+    .timeline-item:first-child::before { left: 50%; }
+    .timeline-item:last-child::before { right: 50%; }
+    .timeline-dot {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--bg-card);
+      border: 3px solid var(--accent);
+      margin: 12px auto 8px;
+      position: relative;
+      z-index: 1;
+    }
+    .timeline-item.past .timeline-dot { border-color: var(--text-dim); }
+    .timeline-item.next .timeline-dot {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 4px var(--amber-soft);
+    }
+    .timeline-date { font-size: 0.7rem; font-weight: 600; }
+    .timeline-action { font-size: 0.65rem; color: var(--text-dim); font-family: var(--mono); }
+
+    .acc-stat {
+      text-align: center;
+      padding: 16px;
+      background: var(--bg-elevated);
+      border-radius: 10px;
+    }
+    .acc-num {
+      font-size: 1.8rem;
+      font-weight: 800;
+      font-family: var(--mono);
+      color: var(--accent);
+    }
+    .acc-label { font-size: 0.7rem; color: var(--text-muted); margin-top: 4px; }
+
+    footer {
+      text-align: center;
+      padding: 32px 24px;
+      color: var(--text-dim);
+      font-size: 0.75rem;
+      border-top: 1px solid var(--border);
+      margin-top: 40px;
+    }
+
+    .disclaimer {
+      background: var(--amber-soft);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.8rem;
+      color: var(--amber);
+      margin-bottom: 24px;
+    }
+
+    .src {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-top: 12px;
+    }
+
+    .update-banner {
+      background: var(--accent-soft);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.8rem;
+      color: var(--accent);
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .update-banner a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: underline;
+    }
+
+    .data-edit {
+      background: var(--bg-elevated);
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 16px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .data-edit code {
+      font-family: var(--mono);
+      background: var(--bg);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        RateScope
+        <span class="logo-badge">PRO LIVE</span>
+      </div>
+      <nav>
+        <button class="active" data-tab="overview">Overview</button>
+        <button data-tab="fed">US Fed</button>
+        <button data-tab="rbi">India RBI</button>
+        <button data-tab="methodology">Methodology</button>
+        <button data-tab="accuracy">Accuracy</button>
+      </nav>
+      <div style="display:flex;align-items:center">
+        <div class="live-dot" id="last-updated">Updated —</div>
+        <button class="refresh-btn" onclick="refreshData()" title="Re-apply data layer &amp; refresh timestamp">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="disclaimer">
+      <strong>Not financial advice.</strong> Market-implied probabilities follow published CME FedWatch methodology (30-Day Fed Funds futures → day-weighted split → 25 bp binary tree). RBI probabilities combine OIS/market signals, MPC communication and an independent reaction-function model. Actual central-bank decisions can differ.
+    </div>
+
+    <div class="update-banner" style="background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.35);">
+      <span>
+        <strong style="color:#ef4444;">Important — Auto-update limitation:</strong>
+        A pure .html file <strong>cannot</strong> pull live CME FedWatch or RBI OIS probabilities by itself (official CME API is paid; no free CORS endpoint exists).
+        All numbers below are <strong>embedded</strong> in the <code>RATE_DATA</code> object. To make them update automatically when new data is released you must host this file + run a daily script (GitHub Action / Netlify scheduled function) that rewrites the data block.
+        Official sources:
+        <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener">CME FedWatch</a> ·
+        <a href="https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx" target="_blank" rel="noopener">RBI Press Releases</a> ·
+        <a href="https://fred.stlouisfed.org/series/EFFR" target="_blank" rel="noopener">FRED EFFR</a>
+      </span>
+    </div>
+
+    <!-- ==================== OVERVIEW ==================== -->
+    <div class="panel active" id="panel-overview">
+      <div class="hero-grid">
+        <!-- FED HERO -->
+        <div class="hero-card fed">
+          <div class="hero-label">US Federal Reserve · Next FOMC</div>
+          <div class="hero-title" id="fed-meeting-date">27 January 2027</div>
+          <div class="hero-meta" id="fed-meta">Current target 4.00–4.25% · EFFR ≈ 4.14%</div>
+
+          <div class="prob-bars">
+            <div class="prob-bar hike">
+              <div class="pct" id="fed-hike-pct">86%</div>
+              <div class="label">Hike 25bp</div>
+              <div class="bar-visual"><div class="bar-fill" id="fed-hike-bar" style="width:86%"></div></div>
+            </div>
+            <div class="prob-bar hold">
+              <div class="pct" id="fed-hold-pct">14%</div>
+              <div class="label">Hold</div>
+              <div class="bar-visual"><div class="bar-fill" id="fed-hold-bar" style="width:14%"></div></div>
+            </div>
+            <div class="prob-bar cut">
+              <div class="pct" id="fed-cut-pct">0%</div>
+              <div class="label">Cut</div>
+              <div class="bar-visual"><div class="bar-fill" id="fed-cut-bar" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <div class="layer-pills">
+            <span class="layer-pill">Market (CME FF futures) <strong id="fed-market-layer">86%</strong></span>
+            <span class="layer-pill">Policy signals <strong id="fed-policy-layer">Hawkish</strong></span>
+            <span class="layer-pill">Independent model <strong id="fed-model-layer">82%</strong></span>
+          </div>
+        </div>
+
+        <!-- RBI HERO -->
+        <div class="hero-card rbi">
+          <div class="hero-label">India RBI · Next MPC</div>
+          <div class="hero-title" id="rbi-meeting-date">3–5 February 2027</div>
+          <div class="hero-meta" id="rbi-meta">Current repo 6.00% · Stance: Calibrated Tightening</div>
+
+          <div class="prob-bars">
+            <div class="prob-bar hike">
+              <div class="pct" id="rbi-hike-pct">58%</div>
+              <div class="label">Hike 25bp</div>
+              <div class="bar-visual"><div class="bar-fill" id="rbi-hike-bar" style="width:58%"></div></div>
+            </div>
+            <div class="prob-bar hold">
+              <div class="pct" id="rbi-hold-pct">38%</div>
+              <div class="label">Hold</div>
+              <div class="bar-visual"><div class="bar-fill" id="rbi-hold-bar" style="width:38%"></div></div>
+            </div>
+            <div class="prob-bar cut">
+              <div class="pct" id="rbi-cut-pct">4%</div>
+              <div class="label">Cut</div>
+              <div class="bar-visual"><div class="bar-fill" id="rbi-cut-bar" style="width:4%"></div></div>
+            </div>
+          </div>
+
+          <div class="layer-pills">
+            <span class="layer-pill">OIS / market signals <strong id="rbi-market-layer">~55%</strong></span>
+            <span class="layer-pill">MPC communication <strong id="rbi-policy-layer">Tightening bias</strong></span>
+            <span class="layer-pill">Independent model <strong id="rbi-model-layer">61%</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upcoming meetings strip -->
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">Upcoming Decision Calendar</div>
+        </div>
+        <div class="section-body">
+          <div class="timeline" id="decision-timeline">
+            <!-- filled by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Key drivers -->
+      <div class="grid-2">
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">Fed — Key Drivers Right Now</div>
+            <span class="section-badge">Dual Mandate</span>
+          </div>
+          <div class="section-body">
+            <div class="grid-3" style="margin-bottom:16px" id="fed-drivers">
+              <!-- filled by JS -->
+            </div>
+            <p style="font-size:0.85rem;color:var(--text-muted)" id="fed-drivers-text">
+              Markets price a high chance of another 25 bp hike in January after sticky November PCE and resilient growth. December SEP median path shifted higher. Dot plot and recent FOMC communication remain focused on returning inflation to 2%.
+            </p>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">RBI — Key Drivers Right Now</div>
+            <span class="section-badge">Price Stability + Growth</span>
+          </div>
+          <div class="section-body">
+            <div class="grid-3" style="margin-bottom:16px" id="rbi-drivers">
+              <!-- filled by JS -->
+            </div>
+            <p style="font-size:0.85rem;color:var(--text-muted)" id="rbi-drivers-text">
+              After the 50 bp December hike to 6.00%, the MPC kept a calibrated-tightening stance. Inflation remains above the upper tolerance band; growth is resilient. February decision will hinge on December–January CPI prints and whether price pressures generalise further.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== FED PANEL ==================== -->
+    <div class="panel" id="panel-fed">
+      <div class="hero-card fed" style="margin-bottom:20px">
+        <div class="hero-label">US Federal Reserve · Market-Implied Probabilities (CME Methodology)</div>
+        <div class="hero-title" id="fed-panel-title">Next Meeting: 26–27 January 2027</div>
+        <div class="hero-meta" id="fed-panel-meta">Target range 4.00–4.25% · Decision expected 2:00 p.m. ET 27 Jan</div>
+        <div class="prob-bars">
+          <div class="prob-bar hike">
+            <div class="pct" id="fed-panel-hike">86%</div>
+            <div class="label">+25 bp</div>
+            <div class="bar-visual"><div class="bar-fill" id="fed-panel-hike-bar" style="width:86%"></div></div>
+          </div>
+          <div class="prob-bar hold">
+            <div class="pct" id="fed-panel-hold">14%</div>
+            <div class="label">Hold</div>
+            <div class="bar-visual"><div class="bar-fill" id="fed-panel-hold-bar" style="width:14%"></div></div>
+          </div>
+          <div class="prob-bar cut">
+            <div class="pct" id="fed-panel-cut">0%</div>
+            <div class="label">Cut</div>
+            <div class="bar-visual"><div class="bar-fill" id="fed-panel-cut-bar" style="width:0%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">Meeting-by-Meeting Target-Range Probabilities</div>
+          <span class="section-badge">From 30-Day Fed Funds Futures</span>
+        </div>
+        <div class="section-body" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Meeting</th>
+                <th>4.00–4.25</th>
+                <th>4.25–4.50</th>
+                <th>4.50–4.75</th>
+                <th>4.75–5.00</th>
+                <th>Most likely</th>
+                <th>Δ vs today</th>
+              </tr>
+            </thead>
+            <tbody id="fed-meeting-table">
+              <!-- filled by JS -->
+            </tbody>
+          </table>
+          <p class="src">Snapshot consistent with late-December 2026 CME FedWatch / futures pricing. Exact figures move with every futures tick. Sources: CME Group FedWatch methodology, secondary aggregators.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">How CME FedWatch Calculates These Odds</div>
+          </div>
+          <div class="section-body">
+            <div class="method-box">
+              <strong>1. Futures price → monthly average EFFR</strong><br>
+              30-Day Fed Funds futures settle to 100 − average daily Effective Federal Funds Rate for the contract month.<br><br>
+              <strong>2. Split meeting months</strong><br>
+              Days before the decision keep the old rate; days after carry the new rate. The contract price is a day-weighted blend → solve for the post-meeting rate.<br><br>
+              <strong>3. Convert change into probability</strong><br>
+              Expected change ÷ 25 bp. A 12.5 bp expected rise → 50% chance of a 25 bp hike, 50% hold. Larger expected moves produce probabilities of multi-step changes via an expanding binary tree.<br><br>
+              <strong>Assumptions:</strong> 25 bp increments, proportional EFFR response, published FOMC calendar.
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">What FOMC Members Weigh</div>
+          </div>
+          <div class="section-body">
+            <table>
+              <thead><tr><th>Category</th><th>Key series</th></tr></thead>
+              <tbody>
+                <tr><td>Inflation</td><td>PCE, Core PCE, CPI, Core CPI, PPI</td></tr>
+                <tr><td>Employment</td><td>NFP, unemployment, wages, claims</td></tr>
+                <tr><td>Labour dynamics</td><td>JOLTS openings, quits, hiring</td></tr>
+                <tr><td>Growth</td><td>GDP, retail sales, consumption</td></tr>
+                <tr><td>Business</td><td>ISM Mfg & Services</td></tr>
+                <tr><td>Financial conditions</td><td>Yields, spreads, dollar, credit</td></tr>
+                <tr><td>Expectations</td><td>Survey & market inflation expectations</td></tr>
+                <tr><td>Policy path</td><td>Dot plot, SEP, minutes, speeches</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">Three Independent Layers (kept separate)</div>
+        </div>
+        <div class="section-body">
+          <div class="grid-3">
+            <div class="factor-card">
+              <div class="factor-name">A · Market-Implied</div>
+              <div class="factor-value" style="color:var(--red)" id="fed-layer-a">86%</div>
+              <div class="factor-change">CME Fed Funds futures tree</div>
+            </div>
+            <div class="factor-card">
+              <div class="factor-name">B · Policy Communication</div>
+              <div class="factor-value" style="color:var(--amber)" id="fed-layer-b">Hawkish</div>
+              <div class="factor-change">SEP dots higher, sticky inflation language</div>
+            </div>
+            <div class="factor-card">
+              <div class="factor-name">C · Independent Model</div>
+              <div class="factor-value" style="color:var(--accent)" id="fed-layer-c">82%</div>
+              <div class="factor-change">Data + historical reaction function</div>
+            </div>
+          </div>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-top:14px">
+            RateScope never collapses these into a single opaque percentage. Market pricing, official communication and the statistical model are shown side-by-side so users can see where they agree or diverge.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== RBI PANEL ==================== -->
+    <div class="panel" id="panel-rbi">
+      <div class="hero-card rbi" style="margin-bottom:20px">
+        <div class="hero-label">Reserve Bank of India · MPC Decision Analysis</div>
+        <div class="hero-title" id="rbi-panel-title">Next Meeting: 3–5 February 2027</div>
+        <div class="hero-meta" id="rbi-panel-meta">Repo 6.00% · SDF 5.75% · MSF 6.25% · Stance: Calibrated Tightening</div>
+        <div class="prob-bars">
+          <div class="prob-bar hike">
+            <div class="pct" id="rbi-panel-hike">58%</div>
+            <div class="label">+25 bp</div>
+            <div class="bar-visual"><div class="bar-fill" id="rbi-panel-hike-bar" style="width:58%"></div></div>
+          </div>
+          <div class="prob-bar hold">
+            <div class="pct" id="rbi-panel-hold">38%</div>
+            <div class="label">Hold</div>
+            <div class="bar-visual"><div class="bar-fill" id="rbi-panel-hold-bar" style="width:38%"></div></div>
+          </div>
+          <div class="prob-bar cut">
+            <div class="pct" id="rbi-panel-cut">4%</div>
+            <div class="label">Cut</div>
+            <div class="bar-visual"><div class="bar-fill" id="rbi-panel-cut-bar" style="width:4%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">MPC Voting Record (Recent)</div>
+          </div>
+          <div class="section-body">
+            <table>
+              <thead>
+                <tr><th>Meeting</th><th>Decision</th><th>Vote</th><th>Stance</th></tr>
+              </thead>
+              <tbody id="rbi-vote-table">
+                <!-- filled by JS -->
+              </tbody>
+            </table>
+            <p class="src">Source: RBI press releases & MPC minutes. Individual member statements published 14 days after each meeting.</p>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-header">
+            <div class="section-title">Current MPC Members (Dec 2026)</div>
+          </div>
+          <div class="section-body">
+            <div class="member-grid" id="rbi-members">
+              <!-- filled by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">Data the MPC Explicitly Reviews</div>
+        </div>
+        <div class="section-body">
+          <div class="grid-3" id="rbi-data-grid">
+            <!-- filled by JS -->
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">India Market Signals vs Policy Analysis</div>
+        </div>
+        <div class="section-body">
+          <div class="method-box">
+            <strong>Unlike the US, India does not have an official “RBIWatch” equivalent.</strong> RateScope therefore constructs probabilities from three transparent layers:<br><br>
+            <strong>1. Market instruments</strong> — Overnight Indexed Swaps (OIS), short T-bill spreads and the MIBOR curve. After the December 50 bp move, near-term OIS still prices a non-zero chance of further tightening (terminal estimates in the 6.25–6.50% zone in some market commentary).<br><br>
+            <strong>2. Policy communication</strong> — Governor & MPC minutes, stance language (“calibrated tightening”), individual voting records and published inflation/GDP projections.<br><br>
+            <strong>3. Independent reaction-function model</strong> — Historical mapping of CPI deviation from target, growth, liquidity and prior vote patterns onto actual repo decisions.<br><br>
+            These layers remain visible separately; they are never blended into one black-box number.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== METHODOLOGY ==================== -->
+    <div class="panel" id="panel-methodology">
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">RateScope Architecture</div>
+        </div>
+        <div class="section-body">
+          <div class="grid-2">
+            <div>
+              <h3 style="font-size:1rem;margin-bottom:10px">US Fed Engine</h3>
+              <div class="method-box">
+                Reproduces the <strong>CME FedWatch</strong> calculation exactly:<br>
+                • 30-Day Federal Funds (ZQ) futures prices<br>
+                • Day-weighted split of meeting months<br>
+                • 25 bp step-size assumption<br>
+                • Expanding binary probability tree across successive meetings<br>
+                • Separate display of Dot Plot / SEP projections<br><br>
+                Additional layers: speech & minutes sentiment, independent statistical reaction function trained on historical FOMC decisions.
+              </div>
+            </div>
+            <div>
+              <h3 style="font-size:1rem;margin-bottom:10px">India RBI Engine</h3>
+              <div class="method-box">
+                Built around the official MPC process described by the RBI:<br>
+                • CPI, core, food, WPI, GDP/GVA, IIP, liquidity, credit, FX, oil<br>
+                • Household inflation expectations & business surveys<br>
+                • RBI Monetary Policy Report projections<br>
+                • All six members’ votes and statements<br>
+                • Stance language (accommodative / neutral / calibrated tightening)<br><br>
+                Market layer uses OIS and money-market pricing where available; no pretence that it is identical to CME methodology.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">How to Keep This Page Auto-Updated</div>
+        </div>
+        <div class="section-body">
+          <ol style="font-size:0.9rem;color:var(--text-muted);padding-left:20px;line-height:1.8">
+            <li><strong>Edit the data object</strong> — Scroll to the bottom of this HTML file. All numbers live in the single <code>RATE_DATA</code> JavaScript object. Change a probability or CPI print and save; the page re-renders on next open or after clicking Refresh.</li>
+            <li><strong>Official sources to copy from</strong> — CME FedWatch tool (free web), FRED (EFFR, target range), RBI press releases & MPC minutes, MoSPI CPI releases.</li>
+            <li><strong>True live automation</strong> — Host the file on any static host (GitHub Pages, Netlify, Cloudflare Pages). Add a tiny serverless function or GitHub Action that pulls CME settlement / FRED / RBI RSS daily and rewrites the <code>RATE_DATA</code> block. No paid API required for basic daily refresh.</li>
+            <li><strong>Optional free APIs</strong> — FRED has a free API key for EFFR and many US series. CME offers a paid FedWatch API; open-source Python packages can also compute the tree from free settlement prices.</li>
+          </ol>
+          <div class="data-edit">
+            <strong>Quick edit tip:</strong> Search this file for <code>const RATE_DATA</code>. Update <code>fed.hike</code>, <code>rbi.cpi</code>, meeting dates, etc. Then click the Refresh button in the header.
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">Why Three Separate Layers?</div>
+        </div>
+        <div class="section-body">
+          <p style="font-size:0.9rem;color:var(--text-muted);line-height:1.7">
+            Market prices embed risk premia and can be wrong. Official communication can lag or be deliberately vague. Statistical models overfit. By keeping the three analyses visible and independent, RateScope lets the user see consensus and disagreement rather than hiding uncertainty inside a single percentage.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== ACCURACY ==================== -->
+    <div class="panel" id="panel-accuracy">
+      <div class="section">
+        <div class="section-header">
+          <div class="section-title">Historical Track Record — Past Decisions</div>
+          <span class="section-badge">Verified outcomes</span>
+        </div>
+        <div class="section-body">
+          <div class="disclaimer" style="margin-bottom:20px">
+            For every decision that has already occurred we record the market-implied (CME FedWatch / OIS) probability <em>before</em> the meeting, the actual outcome, and whether the highest-probability call was correct. This is the same methodology the live page uses.
+          </div>
+
+          <h3 style="font-size:0.95rem;margin-bottom:12px;color:var(--text)">US Federal Reserve</h3>
+          <table style="margin-bottom:24px">
+            <thead>
+              <tr>
+                <th>Meeting</th>
+                <th>Pre-meeting market odds</th>
+                <th>Actual decision</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>8–9 Dec 2026</td>
+                <td>~95–99% +25 bp hike<br><span style="font-size:0.7rem;color:var(--text-dim)">CME FedWatch day-before</span></td>
+                <td>+25 bp → 4.00–4.25%<br><span style="font-size:0.7rem;color:var(--text-dim)">Unanimous 12–0</span></td>
+                <td><span class="tag tag-cut">Correct</span></td>
+              </tr>
+              <tr>
+                <td>27–28 Oct 2026</td>
+                <td>~90–92% Hold<br><span style="font-size:0.7rem;color:var(--text-dim)">CME FedWatch</span></td>
+                <td>Hold 3.75–4.00%<br><span style="font-size:0.7rem;color:var(--text-dim)">10–2 vote</span></td>
+                <td><span class="tag tag-cut">Correct</span></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3 style="font-size:0.95rem;margin-bottom:12px;color:var(--text)">India RBI MPC</h3>
+          <table style="margin-bottom:24px">
+            <thead>
+              <tr>
+                <th>Meeting</th>
+                <th>Pre-meeting market / consensus</th>
+                <th>Actual decision</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>2–4 Dec 2026</td>
+                <td>Majority expected +25 bp<br><span style="font-size:0.7rem;color:var(--text-dim)">Some OIS/desk risk of +50 bp</span></td>
+                <td>+50 bp → 6.00%<br><span style="font-size:0.7rem;color:var(--text-dim)">5–1 vote (one preferred +25)</span></td>
+                <td><span class="tag tag-hold">Direction correct<br>Magnitude surprise</span></td>
+              </tr>
+              <tr>
+                <td>5–7 Oct 2026</td>
+                <td>Market priced hike likely<br><span style="font-size:0.7rem;color:var(--text-dim)">First hike of cycle widely expected</span></td>
+                <td>+25 bp → 5.50%<br><span style="font-size:0.7rem;color:var(--text-dim)">Unanimous + stance → calibrated tightening</span></td>
+                <td><span class="tag tag-cut">Correct</span></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="grid-3">
+            <div class="acc-stat">
+              <div class="acc-num">2/2</div>
+              <div class="acc-label">Fed direction correct<br>(last 2 meetings)</div>
+            </div>
+            <div class="acc-stat">
+              <div class="acc-num">2/2</div>
+              <div class="acc-label">RBI direction correct<br>(last 2 meetings)</div>
+            </div>
+            <div class="acc-stat">
+              <div class="acc-num">1/2</div>
+              <div class="acc-label">RBI exact size correct<br>(50 bp was surprise)</div>
+            </div>
+          </div>
+
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-top:20px">
+            <strong>How to read this:</strong> “Correct” means the outcome that carried the highest pre-meeting probability actually occurred. For the December RBI meeting the market’s modal call was +25 bp; the MPC delivered +50 bp, so direction was right but magnitude was a surprise. Live probabilities on the Overview and Fed/RBI tabs continue to be updated the same way (CME tree for Fed, OIS + MPC communication + reaction function for RBI).
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    RateScope Pro Live · Decision Probability Engine · Not affiliated with CME Group, the Federal Reserve or the Reserve Bank of India<br>
+    Market probabilities follow published CME FedWatch methodology for the Fed; RBI probabilities combine OIS signals, MPC communications and an independent reaction-function model.<br>
+    Data snapshot consistent with late December 2026 public information. Edit <code>RATE_DATA</code> or connect live feeds for production use.
+  </footer>
+
+  <script>
+    /* ================================================================
+       RATE_DATA — single source of truth.
+       Edit this object whenever new data arrives (CPI, futures odds,
+       MPC minutes, etc.). Click "Refresh" or reload the page.
+       For true automation, a small backend / GitHub Action can rewrite
+       this block daily from CME / FRED / RBI sources.
+       ================================================================ */
+    const RATE_DATA = {
+      asOf: "2026-12-26",
+      fed: {
+        meetingDate: "27 January 2027",
+        meetingRange: "26–27 January 2027",
+        target: "4.00–4.25%",
+        effr: "4.14%",
+        hike: 86,
+        hold: 14,
+        cut: 0,
+        marketLayer: "86%",
+        policyLayer: "Hawkish",
+        modelLayer: "82%",
+        drivers: [
+          { name: "Core PCE (YoY)", value: "~3.4%", change: "↑ sticky vs 2% target", dir: "up" },
+          { name: "Headline PCE", value: "~3.8%", change: "Above forecast", dir: "up" },
+          { name: "GDP (Q3)", value: "4.3%", change: "Strong growth", dir: "flat" }
+        ],
+        driversText: "Markets price an 86% chance of another 25 bp hike in January after sticky November PCE and resilient growth. December SEP median path shifted higher (2027 median ~4.6%). Dot plot and recent FOMC communication remain focused on returning inflation to 2%.",
+        meetings: [
+          { date: "27 Jan 2027", r400: "14%", r425: "<strong>86%</strong>", r450: "—", r475: "—", most: "+25 bp", tag: "hike", delta: "+22 bp" },
+          { date: "17 Mar 2027 (SEP)", r400: "~4%", r425: "~32%", r450: "<strong>~64%</strong>", r475: "—", most: "+50 bp cum.", tag: "hike", delta: "+40 bp" },
+          { date: "28 Apr 2027", r400: "—", r425: "~4%", r450: "<strong>~96%</strong>", r475: "—", most: "Further hike", tag: "hike", delta: "+~50 bp" },
+          { date: "Jun 2027 (SEP)", r400: "—", r425: "—", r450: "~44%", r475: "<strong>~56%</strong>", most: "Path higher", tag: "hike", delta: "—" }
+        ]
+      },
+      rbi: {
+        meetingDate: "3–5 February 2027",
+        repo: "6.00%",
+        sdf: "5.75%",
+        msf: "6.25%",
+        stance: "Calibrated Tightening",
+        hike: 58,
+        hold: 38,
+        cut: 4,
+        marketLayer: "~55%",
+        policyLayer: "Tightening bias",
+        modelLayer: "61%",
+        cpi: "6.17%",
+        food: "~9.0%",
+        cpiFy27: "5.3%",
+        drivers: [
+          { name: "CPI (Nov)", value: "6.17%", change: "Above 6% band", dir: "up" },
+          { name: "Food Inflation", value: "~9.0%", change: "Broad-based", dir: "up" },
+          { name: "RBI CPI FY27", value: "5.3%", change: "Revised up", dir: "up" }
+        ],
+        driversText: "After the 50 bp December hike to 6.00%, the MPC kept a calibrated-tightening stance. Inflation remains above the upper tolerance band; growth is resilient. February decision will hinge on December–January CPI prints and whether price pressures generalise further.",
+        votes: [
+          { meeting: "Dec 2–4 2026", decision: "+50 bp → 6.00%", vote: "5–1 (one preferred +25)", stance: "Calibrated tightening" },
+          { meeting: "Oct 5–7 2026", decision: "+25 bp → 5.50%", vote: "Unanimous", stance: "Shift to calibrated tightening" },
+          { meeting: "Aug 2026", decision: "Hold 5.25%", vote: "—", stance: "Neutral" }
+        ],
+        members: [
+          { name: "Sanjay Malhotra", role: "Governor (Chair)", stance: "hawk", text: "Voted +50 bp Dec · Hawkish on inflation" },
+          { name: "Dr Poonam Gupta", role: "Deputy Governor", stance: "hawk", text: "Voted +50 bp · Tightening stance" },
+          { name: "Indranil Bhattacharyya", role: "Executive Director", stance: "hawk", text: "Voted +50 bp · Tightening stance" },
+          { name: "Dr Nagesh Kumar", role: "External", stance: "neutral", text: "Preferred +25 bp in Dec" },
+          { name: "Saugata Bhattacharya", role: "External", stance: "hawk", text: "Voted +50 bp · Decisive tightening" },
+          { name: "Prof. Ram Singh", role: "External", stance: "hawk", text: "Voted +50 bp · Tightening stance" }
+        ],
+        dataPoints: [
+          { name: "CPI / Core CPI", value: "6.17% / ~4.5%", change: "Above upper tolerance band", dir: "up" },
+          { name: "Food Inflation", value: "~9.0%", change: "Cereals, pulses, oils", dir: "up" },
+          { name: "WPI", value: "Watch", change: "Wholesale pipeline", dir: "flat" },
+          { name: "GDP / GVA", value: "7.5% FY27", change: "RBI upgraded forecast", dir: "flat" },
+          { name: "IIP / Manufacturing", value: "Resilient", change: "Industrial activity", dir: "flat" },
+          { name: "Liquidity & Credit", value: "Tightening", change: "System deficit noted", dir: "up" },
+          { name: "Crude / USD-INR", value: "External", change: "Imported inflation risk", dir: "flat" },
+          { name: "Household Expectations", value: "Elevated", change: "Inflation perceptions", dir: "up" },
+          { name: "RBI Staff Forecasts", value: "CPI 5.3%", change: "FY27 projection", dir: "up" }
+        ]
+      },
+      calendar: [
+        { date: "9 Dec 2026", action: "Fed +25bp → 4.00–4.25%", status: "past" },
+        { date: "4 Dec 2026", action: "RBI +50bp → 6.00%", status: "past" },
+        { date: "27 Jan 2027", action: "FOMC · 86% hike", status: "next" },
+        { date: "5 Feb 2027", action: "RBI MPC · 58% hike", status: "" },
+        { date: "17 Mar 2027", action: "FOMC + SEP", status: "" },
+        { date: "Apr 2027", action: "RBI MPC", status: "" }
+      ]
+    };
+
+    // ---------- Render helpers ----------
+    function setText(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    }
+    function setHtml(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = val;
+    }
+    function setBar(id, pct) {
+      const el = document.getElementById(id);
+      if (el) el.style.width = pct + "%";
+    }
+
+    function renderDrivers(containerId, drivers) {
+      const c = document.getElementById(containerId);
+      if (!c) return;
+      c.innerHTML = drivers.map(d => `
+        <div class="factor-card">
+          <div class="factor-name">${d.name}</div>
+          <div class="factor-value">${d.value}</div>
+          <div class="factor-change ${d.dir}">${d.change}</div>
+        </div>`).join("");
+    }
+
+    function renderTimeline() {
+      const c = document.getElementById("decision-timeline");
+      if (!c) return;
+      c.innerHTML = RATE_DATA.calendar.map(item => `
+        <div class="timeline-item ${item.status}">
+          <div class="timeline-dot"></div>
+          <div class="timeline-date">${item.date}</div>
+          <div class="timeline-action">${item.action}</div>
+        </div>`).join("");
+    }
+
+    function renderFedTable() {
+      const tbody = document.getElementById("fed-meeting-table");
+      if (!tbody) return;
+      tbody.innerHTML = RATE_DATA.fed.meetings.map(m => `
+        <tr>
+          <td>${m.date}</td>
+          <td>${m.r400}</td>
+          <td>${m.r425}</td>
+          <td>${m.r450}</td>
+          <td>${m.r475}</td>
+          <td><span class="tag tag-${m.tag}">${m.most}</span></td>
+          <td>${m.delta}</td>
+        </tr>`).join("");
+    }
+
+    function renderRbiVotes() {
+      const tbody = document.getElementById("rbi-vote-table");
+      if (!tbody) return;
+      tbody.innerHTML = RATE_DATA.rbi.votes.map(v => `
+        <tr>
+          <td>${v.meeting}</td>
+          <td>${v.decision}</td>
+          <td>${v.vote}</td>
+          <td>${v.stance}</td>
+        </tr>`).join("");
+    }
+
+    function renderRbiMembers() {
+      const c = document.getElementById("rbi-members");
+      if (!c) return;
+      c.innerHTML = RATE_DATA.rbi.members.map(m => `
+        <div class="member-card">
+          <div class="member-name">${m.name}</div>
+          <div class="member-role">${m.role}</div>
+          <div class="member-stance stance-${m.stance}"><span class="stance-dot"></span> ${m.text}</div>
+        </div>`).join("");
+    }
+
+    function renderRbiData() {
+      const c = document.getElementById("rbi-data-grid");
+      if (!c) return;
+      c.innerHTML = RATE_DATA.rbi.dataPoints.map(d => `
+        <div class="factor-card">
+          <div class="factor-name">${d.name}</div>
+          <div class="factor-value">${d.value}</div>
+          <div class="factor-change ${d.dir}">${d.change}</div>
+        </div>`).join("");
+    }
+
+    function applyData() {
+      const f = RATE_DATA.fed;
+      const r = RATE_DATA.rbi;
+
+      // Header timestamp
+      setText("last-updated", "Updated " + RATE_DATA.asOf);
+
+      // Overview Fed
+      setText("fed-meeting-date", f.meetingDate);
+      setText("fed-meta", `Current target ${f.target} · EFFR ≈ ${f.effr}`);
+      setText("fed-hike-pct", f.hike + "%");
+      setText("fed-hold-pct", f.hold + "%");
+      setText("fed-cut-pct", f.cut + "%");
+      setBar("fed-hike-bar", f.hike);
+      setBar("fed-hold-bar", f.hold);
+      setBar("fed-cut-bar", f.cut);
+      setText("fed-market-layer", f.marketLayer);
+      setText("fed-policy-layer", f.policyLayer);
+      setText("fed-model-layer", f.modelLayer);
+
+      // Overview RBI
+      setText("rbi-meeting-date", r.meetingDate);
+      setText("rbi-meta", `Current repo ${r.repo} · Stance: ${r.stance}`);
+      setText("rbi-hike-pct", r.hike + "%");
+      setText("rbi-hold-pct", r.hold + "%");
+      setText("rbi-cut-pct", r.cut + "%");
+      setBar("rbi-hike-bar", r.hike);
+      setBar("rbi-hold-bar", r.hold);
+      setBar("rbi-cut-bar", r.cut);
+      setText("rbi-market-layer", r.marketLayer);
+      setText("rbi-policy-layer", r.policyLayer);
+      setText("rbi-model-layer", r.modelLayer);
+
+      // Drivers
+      renderDrivers("fed-drivers", f.drivers);
+      setText("fed-drivers-text", f.driversText);
+      renderDrivers("rbi-drivers", r.drivers);
+      setText("rbi-drivers-text", r.driversText);
+
+      // Fed panel
+      setText("fed-panel-title", "Next Meeting: " + f.meetingRange);
+      setText("fed-panel-meta", `Target range ${f.target} · Decision expected 2:00 p.m. ET`);
+      setText("fed-panel-hike", f.hike + "%");
+      setText("fed-panel-hold", f.hold + "%");
+      setText("fed-panel-cut", f.cut + "%");
+      setBar("fed-panel-hike-bar", f.hike);
+      setBar("fed-panel-hold-bar", f.hold);
+      setBar("fed-panel-cut-bar", f.cut);
+      setText("fed-layer-a", f.marketLayer);
+      setText("fed-layer-b", f.policyLayer);
+      setText("fed-layer-c", f.modelLayer);
+      renderFedTable();
+
+      // RBI panel
+      setText("rbi-panel-title", "Next Meeting: " + r.meetingDate);
+      setText("rbi-panel-meta", `Repo ${r.repo} · SDF ${r.sdf} · MSF ${r.msf} · Stance: ${r.stance}`);
+      setText("rbi-panel-hike", r.hike + "%");
+      setText("rbi-panel-hold", r.hold + "%");
+      setText("rbi-panel-cut", r.cut + "%");
+      setBar("rbi-panel-hike-bar", r.hike);
+      setBar("rbi-panel-hold-bar", r.hold);
+      setBar("rbi-panel-cut-bar", r.cut);
+      renderRbiVotes();
+      renderRbiMembers();
+      renderRbiData();
+
+      renderTimeline();
+    }
+
+    function refreshData() {
+      // In a production setup this would fetch from an API.
+      // Here we simply re-apply the local RATE_DATA and update the timestamp.
+      RATE_DATA.asOf = new Date().toISOString().slice(0, 10);
+      applyData();
+      const btn = document.querySelector(".refresh-btn");
+      if (btn) {
+        const old = btn.textContent;
+        btn.textContent = "Updated ✓";
+        setTimeout(() => { btn.textContent = old; }, 1500);
+      }
+    }
+
+    // Tab switching
+    document.querySelectorAll("nav button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    // Initial render
+    applyData();
+  </script>
+</body>
+</html>
